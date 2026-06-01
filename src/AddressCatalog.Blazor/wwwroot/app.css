@@ -1,0 +1,11 @@
+body {
+    font-family: Arial, sans-serif;
+}
+
+table {
+    font-size: 0.95rem;
+}
+
+select {
+    min-width: 160px;
+}

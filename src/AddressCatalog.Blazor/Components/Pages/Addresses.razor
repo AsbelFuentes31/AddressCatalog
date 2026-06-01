@@ -1,0 +1,202 @@
+@page "/addresses"
+@inject IAddressApiClient AddressApiClient
+
+<PageTitle>Direcciones</PageTitle>
+
+<h1>Direcciones</h1>
+
+@if (isLoading)
+{
+    <p>Cargando direcciones...</p>
+}
+else
+{
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <div class="alert alert-success">@successMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    <table class="table table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>AddressID</th>
+                <th>AddressLine1</th>
+                <th>AddressLine2</th>
+                <th>City</th>
+                <th>StateProvince</th>
+                <th>CountryRegion</th>
+                <th>PostalCode</th>
+                <th>ModifiedDate</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var address in addresses)
+            {
+                <tr>
+                    <td>@address.AddressID</td>
+                    <td>@address.AddressLine1</td>
+                    <td>@address.AddressLine2</td>
+                    <td>
+                        @if (editingAddressId == address.AddressID)
+                        {
+                            <select class="form-select" @bind="editCity">
+                                @foreach (var city in cities)
+                                {
+                                    <option value="@city">@city</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            @address.City
+                        }
+                    </td>
+                    <td>
+                        @if (editingAddressId == address.AddressID)
+                        {
+                            <select class="form-select" @bind="editStateProvince">
+                                @foreach (var stateProvince in stateProvinces)
+                                {
+                                    <option value="@stateProvince">@stateProvince</option>
+                                }
+                            </select>
+                        }
+                        else
+                        {
+                            @address.StateProvince
+                        }
+                    </td>
+                    <td>@address.CountryRegion</td>
+                    <td>@address.PostalCode</td>
+                    <td>@address.ModifiedDate.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>
+                        @if (editingAddressId == address.AddressID)
+                        {
+                            <button class="btn btn-primary btn-sm" @onclick="SaveAsync" disabled="@isSaving">Guardar</button>
+                            <button class="btn btn-secondary btn-sm" @onclick="CancelEdit" disabled="@isSaving">Cancelar</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-primary btn-sm" @onclick="() => BeginEdit(address)">Editar</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+
+    private List<AddressDto> addresses = [];
+    private List<string> cities = [];
+    private List<string> stateProvinces = [];
+    private bool isLoading = true;
+    private bool isSaving;
+    private int? editingAddressId;
+    private string editCity = string.Empty;
+    private string editStateProvince = string.Empty;
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        isLoading = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+
+        try
+        {
+            addresses = await AddressApiClient.GetAddressesAsync();
+            cities = await AddressApiClient.GetCitiesAsync();
+            stateProvinces = await AddressApiClient.GetStateProvincesAsync();
+        }
+        catch (Exception ex)
+        {
+
+            // errorMessage = "No fue posible cargar la información.";
+
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void BeginEdit(AddressDto address)
+    {
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        editingAddressId = address.AddressID;
+        editCity = address.City;
+        editStateProvince = address.StateProvince;
+    }
+
+    private void CancelEdit()
+    {
+        editingAddressId = null;
+        editCity = string.Empty;
+        editStateProvince = string.Empty;
+        errorMessage = string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editingAddressId is null)
+        {
+            return;
+        }
+
+        isSaving = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var response = await AddressApiClient.UpdateLocationAsync(
+                editingAddressId.Value,
+                new UpdateAddressLocationRequest
+                {
+                    City = editCity,
+                    StateProvince = editStateProvince
+                });
+
+            if (response is null)
+            {
+                errorMessage = "No fue posible guardar los cambios.";
+                return;
+            }
+
+            var address = addresses.FirstOrDefault(x => x.AddressID == response.AddressID);
+            if (address is not null)
+            {
+                address.City = response.City;
+                address.StateProvince = response.StateProvince;
+                address.ModifiedDate = response.ModifiedDate;
+            }
+
+            successMessage = response.Message;
+            CancelEdit();
+        }
+        catch
+        {
+            errorMessage = "Ocurrió un error al guardar los cambios.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}
